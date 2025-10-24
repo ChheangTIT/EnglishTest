@@ -1,0 +1,164 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>English Exam Quiz</title>
+<style>
+  body {{ font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 2rem; }}
+  h1, h2 {{ margin: 0.2rem 0; }}
+  .section {{ margin-top: 1.5rem; padding: 1rem; border: 1px solid #ddd; border-radius: 8px; }}
+  .question {{ margin: 1rem 0; }}
+  .options label {{ display: block; margin: 0.2rem 0; }}
+  .result {{ margin-top: 1rem; padding: 1rem; border-radius: 8px; background: #f8f9fa; }}
+  .score-ok {{ color: #0a7; }}
+  .score-miss {{ color: #c33; }}
+  .meta {{ color: #555; font-size: 0.9rem; }}
+  .badge {{ display:inline-block; padding:0.15rem 0.5rem; border-radius:6px; background:#eef; margin-left:0.4rem; font-size:0.8rem; }}
+  .muted {{ color: #888; font-size: 0.9rem; }}
+</style>
+</head>
+<body>
+<h1>English Exam (Sections I–IV)</h1>
+<div class="meta">Auto-extracted from PDF. Please verify questions and answer keys.</div>
+<div class="muted">If some questions lack keys, they'll be recorded but not scored.</div>
+
+<div id="quiz"></div>
+
+<div style="margin-top:1rem;">
+  <button id="submitBtn">Submit &amp; Score</button>
+  <button id="resetBtn" style="margin-left:0.5rem;">Reset</button>
+</div>
+
+<div id="results" class="result" style="display:none;"></div>
+
+<script>
+const QUIZ = {"title": "English Exam (Sections I\u2013IV)", "description": "Auto-extracted from PDF. Review and adjust as needed.", "sections_order": [], "items": []};
+
+function el(tag, attrs={{}}, ...children) {{
+  const e = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs)) {{
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }}
+  for (const c of children) {{
+    if (c == null) continue;
+    e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+  }}
+  return e;
+}}
+
+function renderQuiz() {{
+  const root = document.getElementById("quiz");
+  root.innerHTML = "";
+  const order = QUIZ.sections_order && QUIZ.sections_order.length ? QUIZ.sections_order
+               : Array.from(new Set(QUIZ.items.map(i => i.section)));
+  for (const sec of order) {{
+    const secDiv = el("div", {{class:"section"}},
+      el("h2", null, `Section ${{sec}}`, el("span", {{class:"badge"}}, (QUIZ.items.filter(i=>i.section===sec).length + " items")))
+    );
+    const items = QUIZ.items.filter(i => i.section === sec);
+    for (const it of items) {{
+      const qDiv = el("div", {{class:"question"}});
+      qDiv.appendChild(el("div", {{class:"meta"}}, `ID: ${{it.id}}`));
+      qDiv.appendChild(el("div", null, it.question || "(No question text detected)"));
+      const optsDiv = el("div", {{class:"options"}});
+      if (it.type === "multiple_choice" && it.options && it.options.length) {{
+        for (const opt of it.options) {{
+          const name = it.id;
+          const id = `${{name}}_${{opt.key}}`;
+          const input = el("input", {{type:"radio", name, id, value:opt.key}});
+          const label = el("label", {{for:id}}, `(${opt.key}) ${{opt.text}}`);
+          const row = el("div", null, input, label);
+          optsDiv.appendChild(row);
+        }}
+      }} else {{
+        const input = el("input", {{type:"text", name:it.id, style:"width:60%;", placeholder:"Your answer"}});
+        optsDiv.appendChild(input);
+      }}
+      qDiv.appendChild(optsDiv);
+      secDiv.appendChild(qDiv);
+    }}
+    root.appendChild(secDiv);
+  }}
+}}
+
+function grade() {{
+  let total = 0, earned = 0, graded = 0, unscored = 0;
+  const perItem = [];
+  for (const it of QUIZ.items) {{
+    const pts = it.points || 1;
+    total += pts;
+    let userAns = null;
+    if (it.type === "multiple_choice") {{
+      const checked = document.querySelector(`input[name="${{it.id}}"]:checked`);
+      userAns = checked ? checked.value : null;
+    }} else {{
+      const inp = document.querySelector(`input[name="${{it.id}}"]`);
+      userAns = inp ? (inp.value || "").trim() : null;
+    }}
+    let correct = false;
+    let scorable = Array.isArray(it.correct) && it.correct.length > 0;
+    if (scorable) {{
+      const corr = it.correct.map(x=>String(x).toUpperCase().trim());
+      if (it.type === "multiple_choice") {{
+        correct = userAns && corr.includes(userAns.toUpperCase());
+      }} else if (userAns) {{
+        correct = corr.includes(userAns.toUpperCase());
+      }}
+      if (correct) {{ earned += pts; }}
+      graded += pts;
+    }} else {{
+      unscored += pts;
+    }}
+    perItem.push({{ id: it.id, section: it.section, user: userAns, correct: scorable ? it.correct : null, isCorrect: correct, points: pts }});
+  }}
+  const res = {{
+    totalPoints: total,
+    gradedPoints: graded,
+    unscoredPoints: unscored,
+    earnedPoints: earned,
+    percent: graded ? Math.round(100 * earned / graded) : null,
+    items: perItem
+  }};
+  return res;
+}}
+
+document.getElementById("submitBtn").addEventListener("click", () => {{
+  const res = grade();
+  const box = document.getElementById("results");
+  box.style.display = "block";
+  box.innerHTML = "";
+  box.appendChild(el("h2", null, "Results"));
+  if (res.gradedPoints > 0) {{
+    box.appendChild(el("div", {{class:"score-ok"}}, `Score: ${{res.earnedPoints}} / ${{res.gradedPoints}} (${{res.percent}}%)`));
+  }} else {{
+    box.appendChild(el("div", {{class:"score-miss"}}, "No answer key detected. Responses recorded but not scored."));
+  }}
+  if (res.unscoredPoints > 0) {{
+    box.appendChild(el("div", {{class:"muted"}}, `Unscored items (no key): ${{res.unscoredPoints}}`));
+  }}
+  const ul = el("ul", null);
+  for (const it of res.items) {{
+    const li = el("li", null, `${{it.id}} - Your answer: ${{it.user ?? "(none)"}}`);
+    if (it.correct) li.appendChild(el("span", {{class:"badge"}}, `Correct: ${{it.correct.join(", ")}}`));
+    if (it.correct) li.appendChild(el("span", {{class: it.isCorrect ? "score-ok badge" : "score-miss badge"}}, it.isCorrect ? "✓" : "✗"));
+    ul.appendChild(li);
+  }}
+  box.appendChild(ul);
+}});
+
+document.getElementById("resetBtn").addEventListener("click", () => {{
+  document.querySelectorAll('input[type="radio"]').forEach(i => i.checked = false);
+  document.querySelectorAll('input[type="text"]').forEach(i => i.value = "");
+  const box = document.getElementById("results");
+  box.style.display = "none";
+  box.innerHTML = "";
+}});
+
+renderQuiz();
+</script>
+</body>
+</html>
